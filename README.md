@@ -41,12 +41,21 @@ python3 -m http.server 8000
 | --- | --- |
 | `index.html` | 游戏本体：规则、电脑对手、界面、音效和语音（头像和语音直接内嵌在文件里） |
 | `scene3d.js` | 3D 牌室，自带迷你 WebGL2 引擎；浏览器不支持时自动退回 2D 牌桌 |
-| `music.mp3` | 背景音乐：原创咖啡厅爵士小曲（约 83 秒，无缝循环） |
-| `tools/cafe_music.py` | 生成背景音乐的脚本 |
+| `music.mp3`、`music-bossa.mp3`、`music-rain.mp3`、`music-swing.mp3` | 四首原创咖啡厅背景音乐，按顺序轮流播放 |
+| `tools/cafe_music.py`、`tools/cafe_more.py` | 生成这四首背景音乐的脚本 |
 | `cele.webm` / `cele.mp4` | 比赛结束的庆祝动画 |
 
 战绩、连胜、称号和记牌最佳成绩保存在浏览器本地（localStorage），换浏览器或清除网站数据后会重置。
 
 ## 背景音乐
 
-`music.mp3` 是为这个游戏原创的咖啡厅风格爵士曲，由 `tools/cafe_music.py` 用代码合成（电钢琴、低音提琴、刷子鼓、颤音琴），没有使用任何采样、录音或第三方音乐，可以随游戏自由使用和修改。想换一版，改脚本里的和弦、速度（`BPM`）或随机种子后重新生成即可。
+游戏里的四首背景音乐都是为这个游戏原创的咖啡厅风格曲子，用代码合成，没有使用任何采样、录音或第三方音乐，可以随游戏自由使用和修改。开局后按下面的顺序轮流播放，放完一首自动接下一首，静音按钮对所有曲子都有效。
+
+| 文件 | 曲子 | 生成方式 |
+| --- | --- | --- |
+| `music.mp3` | 午后爵士：电钢琴、低音提琴、刷子鼓、颤音琴，92 BPM 摇摆，约 83 秒 | `python3 tools/cafe_music.py out.wav` |
+| `music-bossa.mp3` | 波萨诺瓦：尼龙吉他、长笛、沙锤，128 BPM，约 60 秒 | `python3 tools/cafe_more.py bossa out.wav` |
+| `music-rain.mp3` | 雨天慢曲：颤音电钢琴、钢琴旋律、黑胶底噪，70 BPM，约 110 秒 | `python3 tools/cafe_more.py rain out.wav` |
+| `music-swing.mp3` | 轻快摇摆：钢琴三重奏、叮叮镲，120 BPM，约 64 秒 | `python3 tools/cafe_more.py swing out.wav` |
+
+生成 wav 后用 `ffmpeg -i out.wav -b:a 128k 文件名.mp3` 转成 mp3（需要 numpy 和 ffmpeg）。想加歌或换歌，把 mp3 放进仓库，再改 `index.html` 里的 `PLAYLIST` 列表即可。

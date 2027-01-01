@@ -859,7 +859,7 @@ function startMusic(){
     if(bar%2===1)pluck(hz(c[0]+24),t0+BEAT*3.5,1,.03);
     next+=BEAT*4;bar++}
   next=ac.currentTime+.15;if(!useFile){scheduleBar();scheduleBar()}playFile();
-  mTimer=setInterval(()=>{keepMusic();master.gain.setTargetAtTime(musicOn?.5:0,ac.currentTime,.25);if(bgEl){bgEl.muted=!musicOn;if(bgEl.paused&&!document.hidden)bgEl.play().catch(()=>{})}if(!useFile)while(next<ac.currentTime+1.5)scheduleBar()},250);
+  mTimer=setInterval(()=>{keepMusic();master.gain.setTargetAtTime(musicOn?.5:0,ac.currentTime,.25);if(bgEl){bgEl.muted=!musicOn;if(bgEl.paused&&!bgEl.ended&&!document.hidden)bgEl.play().catch(()=>{})}if(!useFile)while(next<ac.currentTime+1.5)scheduleBar()},250);
 }
 /* flow */
 function setBtns(on){['#bo','#bp'].forEach(s=>$(s).disabled=!on)}
@@ -997,13 +997,26 @@ const VP={4:V4,3:V3,2:V2,1:V1,0:V0};
 function vp(p,k,t){if(!musicOn)return;let s=VP[p][k];if(Array.isArray(s))s=s[Math.floor(Math.random()*s.length)];if(!s){if(!NOSYS.has(p))speak(p,t);return}clip(s,()=>speak(p,t),p)}
 /* background music file (loops gaplessly via WebAudio; synth is the fallback) */
 let useFile=true,bgSrc=null;
-const MUSIC="music.mp3";
+/* background playlist: played in order, then starts over */
+const PLAYLIST=["music.mp3","music-bossa.mp3","music-rain.mp3","music-swing.mp3"];
+const MUSIC=PLAYLIST[0];
+let trk=0,trkBufs={},musicPlayed=false;
 let musicP=null,warmed=false;
 function decodeBuf(src){if(!/^data:/.test(src))return fetch(src).then(r=>{if(!r.ok)throw new Error('load '+src);return r.arrayBuffer()}).then(b=>new Promise((res,rej)=>ac.decodeAudioData(b,res,rej)));const s=atob(src.split(',')[1]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Promise((res,rej)=>ac.decodeAudioData(u.buffer,res,rej))}
 let bgEl=null;
-function playFile(){if(!musicP)musicP=decodeBuf(MUSIC);musicP.then(buf=>{if(bgSrc)return;bgSrc=ac.createBufferSource();bgSrc.buffer=buf;bgSrc.loop=true;const g2=ac.createGain();g2.gain.value=.36;bgSrc.connect(g2).connect(master);bgSrc.start()}).catch(()=>{
-  /* fetch is blocked when the page is opened straight from disk: an <audio> element can still play the file */
-  try{if(!bgEl){bgEl=new Audio(MUSIC);bgEl.loop=true;bgEl.volume=.3;bgEl.setAttribute('playsinline','')}bgEl.muted=!musicOn;const pr=bgEl.play();if(pr&&pr.catch)pr.catch(()=>{bgEl=null;useFile=false})}catch(e){bgEl=null;useFile=false}})}
+function trackBuf(i){return trkBufs[i]||(trkBufs[i]=decodeBuf(PLAYLIST[i]).catch(e=>{delete trkBufs[i];throw e}))}
+function playTrack(i,tries=0){trackBuf(i).then(buf=>{if(bgSrc)return;musicPlayed=true;trk=i;
+  bgSrc=ac.createBufferSource();bgSrc.buffer=buf;bgSrc.loop=PLAYLIST.length<2;const g2=ac.createGain();g2.gain.value=.36;bgSrc.connect(g2).connect(master);
+  const me=bgSrc;bgSrc.onended=()=>{if(bgSrc!==me)return;bgSrc=null;const n=(i+1)%PLAYLIST.length;if(n!==i)delete trkBufs[i];playTrack(n)};
+  bgSrc.start();const n=(i+1)%PLAYLIST.length;if(n!==i)trackBuf(n).catch(()=>{})
+}).catch(()=>{
+  /* a later track failed to load: skip it; if nothing has ever played, fall back to an <audio> element */
+  if(musicPlayed&&tries<PLAYLIST.length){playTrack((i+1)%PLAYLIST.length,tries+1);return}
+  /* fetch is blocked when the page is opened straight from disk: an <audio> element can still play the files */
+  try{if(!bgEl){bgEl=new Audio(PLAYLIST[trk]);bgEl.loop=PLAYLIST.length<2;bgEl.volume=.3;bgEl.setAttribute('playsinline','');
+      bgEl.addEventListener('ended',()=>{trk=(trk+1)%PLAYLIST.length;bgEl.src=PLAYLIST[trk];bgEl.play().catch(()=>{})})}
+    bgEl.muted=!musicOn;const pr=bgEl.play();if(pr&&pr.catch)pr.catch(()=>{bgEl=null;useFile=false})}catch(e){bgEl=null;useFile=false}})}
+function playFile(){playTrack(trk)}
 async function warmup(){if(warmed)return;warmed=true;try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();
 await new Promise(r=>setTimeout(r,1500));ensureVbus();
 for(const s of [SX,BX,...Object.values(V4),...Object.values(V3),...Object.values(V2),...Object.values(V1),...Object.values(V0)].flat()){await new Promise(r=>setTimeout(r,120));try{await getBuf(s)}catch(e){}}
